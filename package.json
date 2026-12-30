@@ -1,0 +1,20 @@
+{
+  "name": "tiro-mart-3d-supermarket",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Playable 3D isometric supermarket management game for TIRO MART featuring 12 double-sided racks (96 shelf rows), 80 products, Customer Assistance Robot, and Autonomous Cleaning Robot.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js",
+    "verify": "node tools/verify_game.mjs",
+    "build:apk": "bash tools/build_apk.sh"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Red & cream striped awning -->
+    <path
+        android:fillColor="#dc2626"
+        android:pathData="M22,28h64l5,14h-74z" />
+    <path
+        android:fillColor="#fef3c7"
+        android:pathData="M34,28h10l-1,14h-11z" />
+    <path
+        android:fillColor="#fef3c7"
+        android:pathData="M56,28h10l1,14h-11z" />
+    <path
+        android:fillColor="#fef3c7"
+        android:pathData="M78,28h8l3,14h-9z" />
+    <!-- Scalloped awning rim -->
+    <path
+        android:fillColor="#b91c1c"
+        android:pathData="M17,42h74v5c-3,3 -9,3 -12,0c-3,3 -9,3 -12,0c-3,3 -9,3 -12,0c-3,3 -9,3 -12,0c-3,3 -9,3 -12,0c-3,3 -9,3 -12,0z" />
+    <!-- Golden shopping cart -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M29,55h9l5,18h26l6,-13h-33"
+        android:strokeColor="#fde047"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.8" />
+    <!-- Cart inner shelf bars -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42,66h28"
+        android:strokeColor="#fde047"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+    <!-- Cart wheels -->
+    <path
+        android:fillColor="#fde047"
+        android:pathData="M45,81m-4.2,0a4.2,4.2 0,1 0,8.4 0a4.2,4.2 0,1 0,-8.4 0" />
+    <path
+        android:fillColor="#fde047"
+        android:pathData="M67,81m-4.2,0a4.2,4.2 0,1 0,8.4 0a4.2,4.2 0,1 0,-8.4 0" />
+    <!-- Small cyan robot visor sparkle -->
+    <path
+        android:fillColor="#38bdf8"
+        android:pathData="M53,49h12a3,3 0,0 1,3 3v3a3,3 0,0 1,-3 3h-12a3,3 0,0 1,-3 -3v-3a3,3 0,0 1,3 -3z" />
+</vector>

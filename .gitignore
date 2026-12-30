@@ -1,0 +1,10 @@
+node_modules/
+.env*
+dist/
+.DS_Store
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+android/keystore/
+release/*.idsig
+
