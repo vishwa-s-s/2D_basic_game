@@ -13,7 +13,7 @@ KEYSTORE="${KEYSTORE_DIR}/tiromart-release.keystore"
 KEYSTORE_PASS="${TIRO_KEYSTORE_PASS:-tiromart-local-release-key}"
 KEY_ALIAS="${TIRO_KEY_ALIAS:-tiromart}"
 RELEASE_DIR="${ROOT_DIR}/release"
-OUT_APK="${RELEASE_DIR}/TIRO-MART-3D-v1.0.0.apk"
+OUT_APK="${RELEASE_DIR}/TIRO-MART-3D-v2.0.0.apk"
 
 ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 BUILD_TOOLS="${ANDROID_HOME}/build-tools/35.0.0"
@@ -61,8 +61,8 @@ mkdir -p "${GEN_DIR}" "${CLASSES_DIR}" "${DEX_DIR}" "${RELEASE_DIR}"
   --manifest "${APP_MAIN}/AndroidManifest.xml" \
   --min-sdk-version 24 \
   --target-sdk-version 35 \
-  --version-code 1 \
-  --version-name "1.0.0" \
+  --version-code 2 \
+  --version-name "2.0.0" \
   --java "${GEN_DIR}" \
   -A "${APP_MAIN}/assets" \
   --auto-add-overlay \

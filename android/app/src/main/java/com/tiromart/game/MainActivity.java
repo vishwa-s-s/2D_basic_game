@@ -2,6 +2,7 @@ package com.tiromart.game;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Context;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.net.Uri;
@@ -13,6 +14,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -21,9 +23,18 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
@@ -31,8 +42,8 @@ import java.util.Map;
 
 /**
  * Lean offline Android host for the TIRO MART first-person 3D supermarket simulator.
- * Serves packaged web assets over a virtual HTTPS origin so ES Modules, WebGL,
- * and Web Audio work without internet access or file:// CORS restrictions.
+ * Serves packaged web assets over a virtual HTTPS origin and provides an atomic
+ * file-backed save bridge inside app-private storage (survives force-stop & updates).
  */
 public class MainActivity extends Activity {
     private static final String ASSET_HOST = "appassets.tiromart.local";
@@ -65,9 +76,189 @@ public class MainActivity extends Activity {
         MIME_TYPES = Collections.unmodifiableMap(map);
     }
 
+    /**
+     * Thread-safe atomic save store backed by Context.getFilesDir().
+     * Never throws to JS and never overwrites a valid save with corrupt data.
+     */
+    public static final class SaveBridge {
+        private static final Object LOCK = new Object();
+        private static final String PRIMARY_NAME = "tiromart_save_v2.json";
+        private static final String BACKUP_NAME = "tiromart_save_v2.bak";
+        private static final String TMP_NAME = "tiromart_save_v2.tmp";
+        private static final String BAK_TMP_NAME = "tiromart_save_v2.bak.tmp";
+
+        private final File filesDir;
+
+        SaveBridge(Context context) {
+            this.filesDir = context.getFilesDir();
+        }
+
+        @JavascriptInterface
+        public boolean writeSave(String json) {
+            if (json == null || json.isEmpty()) {
+                return false;
+            }
+            if (!isValidSaveJson(json)) {
+                return false;
+            }
+            synchronized (LOCK) {
+                File primary = new File(filesDir, PRIMARY_NAME);
+                File backup = new File(filesDir, BACKUP_NAME);
+                File tmp = new File(filesDir, TMP_NAME);
+                File bakTmp = new File(filesDir, BAK_TMP_NAME);
+                try {
+                    byte[] payload = json.getBytes(StandardCharsets.UTF_8);
+                    writeFileSynced(tmp, payload);
+
+                    // Promote the previous valid primary save to backup atomically.
+                    if (primary.exists() && primary.isFile()) {
+                        String existing = readFileUtf8(primary);
+                        if (isValidSaveJson(existing)) {
+                            writeFileSynced(bakTmp, existing.getBytes(StandardCharsets.UTF_8));
+                            atomicMove(bakTmp, backup);
+                        }
+                    }
+
+                    atomicMove(tmp, primary);
+                    return true;
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public String readSave() {
+            synchronized (LOCK) {
+                File primary = new File(filesDir, PRIMARY_NAME);
+                File backup = new File(filesDir, BACKUP_NAME);
+                File tmp = new File(filesDir, TMP_NAME);
+
+                if (primary.exists() && primary.isFile()) {
+                    try {
+                        String data = readFileUtf8(primary);
+                        if (isValidSaveJson(data)) {
+                            return data;
+                        }
+                    } catch (IOException ignored) {
+                    }
+                }
+
+                if (backup.exists() && backup.isFile()) {
+                    try {
+                        String data = readFileUtf8(backup);
+                        if (isValidSaveJson(data)) {
+                            try {
+                                writeFileSynced(tmp, data.getBytes(StandardCharsets.UTF_8));
+                                atomicMove(tmp, primary);
+                            } catch (Exception ignored) {
+                            }
+                            return data;
+                        }
+                    } catch (IOException ignored) {
+                    }
+                }
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean hasSave() {
+            return !readSave().isEmpty();
+        }
+
+        @JavascriptInterface
+        public boolean clearSave() {
+            synchronized (LOCK) {
+                boolean ok = true;
+                String[] names = {PRIMARY_NAME, BACKUP_NAME, TMP_NAME, BAK_TMP_NAME};
+                for (String name : names) {
+                    File f = new File(filesDir, name);
+                    if (f.exists() && !f.delete()) {
+                        ok = false;
+                    }
+                }
+                return ok;
+            }
+        }
+
+        private static boolean isValidSaveJson(String raw) {
+            if (raw == null || raw.length() < 16) {
+                return false;
+            }
+            try {
+                JSONObject obj = new JSONObject(raw);
+                return obj.has("schemaVersion") && obj.has("checksum") && obj.has("level");
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        private static void writeFileSynced(File file, byte[] bytes) throws IOException {
+            FileOutputStream fos = new FileOutputStream(file, false);
+            try {
+                fos.write(bytes);
+                fos.flush();
+                fos.getFD().sync();
+            } finally {
+                try {
+                    fos.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+
+        private static String readFileUtf8(File file) throws IOException {
+            FileInputStream fis = new FileInputStream(file);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            try {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = fis.read(buf)) >= 0) {
+                    bos.write(buf, 0, n);
+                }
+                return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            } finally {
+                try {
+                    fis.close();
+                } catch (IOException ignored) {
+                }
+            }
+        }
+
+        private static void atomicMove(File src, File dst) throws IOException {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                try {
+                    Files.move(
+                        src.toPath(),
+                        dst.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                    );
+                    return;
+                } catch (IOException atomicUnsupported) {
+                    Files.move(
+                        src.toPath(),
+                        dst.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                    );
+                    return;
+                }
+            }
+            if (!src.renameTo(dst)) {
+                if (dst.exists() && !dst.delete()) {
+                    throw new IOException("Could not replace " + dst.getName());
+                }
+                if (!src.renameTo(dst)) {
+                    throw new IOException("Could not rename " + src.getName() + " to " + dst.getName());
+                }
+            }
+        }
+    }
+
     private WebView webView;
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -108,6 +299,7 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportZoom(false);
         settings.setBuiltInZoomControls(false);
@@ -116,6 +308,8 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+
+        webView.addJavascriptInterface(new SaveBridge(getApplicationContext()), "TiroNativeSave");
 
         final AssetManager assets = getAssets();
         webView.setWebChromeClient(new WebChromeClient());
@@ -183,8 +377,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void flushWebSave(String reason) {
+        if (webView != null) {
+            webView.evaluateJavascript(
+                "window.__tiroMartFlushSave && window.__tiroMartFlushSave('" + reason + "');",
+                null
+            );
+        }
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+        flushWebSave("saveInstanceState");
         super.onSaveInstanceState(outState);
         if (webView != null) {
             webView.saveState(outState);
@@ -211,6 +415,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        flushWebSave("lifecycle");
         if (webView != null) {
             webView.onPause();
             webView.pauseTimers();
@@ -219,8 +424,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        flushWebSave("stop");
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         if (webView != null) {
+            flushWebSave("destroy");
             ViewGroup parent = (ViewGroup) webView.getParent();
             if (parent != null) {
                 parent.removeView(webView);
@@ -243,6 +455,7 @@ public class MainActivity extends Activity {
             "(function(){try{return window.__tiroMartBackButton?!!window.__tiroMartBackButton():false;}catch(e){return false;}})()",
             value -> {
                 if (!"true".equals(value)) {
+                    flushWebSave("backExit");
                     runOnUiThread(MainActivity.super::onBackPressed);
                 }
             }

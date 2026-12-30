@@ -25,8 +25,73 @@ export const RACK_META = {
   K2: { id: 'K2', category: 'Kitchen groceries', shortLabel: 'SPICES', note: '10 spices, cooking oil & ghee (5 Side A + 5 Side B)' },
 };
 
+// Exact 30-level product unlock mapping for all 80 existing unique products.
+// Level 1 starts with strictly 6 staple products across starter racks (K1, S1, D1).
+const PRODUCT_UNLOCK_LEVEL = {
+  // L1 (6)
+  Rice: 1, 'Wheat flour': 1, Sugar: 1, Salt: 1, Biscuits: 1, 'Mineral water': 1,
+  // L2 (3)
+  Chips: 2, Cookies: 2, Namkeen: 2,
+  // L3 (3)
+  Cola: 3, 'Lemon soda': 3, 'Orange juice': 3,
+  // L4 (3)
+  Maida: 4, Rava: 4, Crackers: 4,
+  // L5 (4)
+  Potato: 5, Onion: 5, Tomato: 5, Garlic: 5,
+  // L6 (3)
+  Apple: 6, Banana: 6, Orange: 6,
+  // L7 (2)
+  Milk: 7, 'Cold coffee': 7,
+  // L8 (4)
+  'Toor dal': 8, 'Moong dal': 8, 'Urad dal': 8, 'Chana dal': 8,
+  // L9 (4)
+  'Cooking oil': 9, Ghee: 9, 'Turmeric powder': 9, 'Chilli powder': 9,
+  // L10 (3)
+  Popcorn: 10, 'Mango juice': 10, Mango: 10,
+  // L11 (2)
+  Guava: 11, Wafers: 11,
+  // L12 (4)
+  Carrot: 12, Beetroot: 12, Radish: 12, Ginger: 12,
+  // L13 (3)
+  'Coriander powder': 13, Cumin: 13, 'Black pepper': 13,
+  // L14 (2)
+  Murukku: 14, 'Iced tea': 14,
+  // L15 (2)
+  'Apple juice': 15, 'Coconut water': 15,
+  // L16 (3)
+  Chocolate: 16, Papaya: 16, Pineapple: 16,
+  // L17 (3)
+  Watermelon: 17, Grapes: 17, Pomegranate: 17,
+  // L18 (3)
+  'Garam masala': 18, 'Mustard seeds': 18, Cardamom: 18,
+  // L19 (2)
+  Nuts: 19, Strawberry: 19,
+  // L20 (3)
+  Brinjal: 20, Okra: 20, 'Green beans': 20,
+  // L21 (2)
+  Kiwi: 21, Pear: 21,
+  // L22 (3)
+  Cabbage: 22, Cauliflower: 22, Broccoli: 22,
+  // L23 (2)
+  Muskmelon: 23, Chikoo: 23,
+  // L24 (3)
+  Cucumber: 24, 'Bottle gourd': 24, 'Bitter gourd': 24,
+  // L25 (2)
+  Peach: 25, Plum: 25,
+  // L26 (2)
+  Capsicum: 26, 'Green chilli': 26,
+  // L27 (1)
+  Lemon: 27,
+  // L28 (1)
+  Spinach: 28,
+  // L29 (1)
+  'Sweet lime': 29,
+  // L30 (1)
+  'Dragon fruit': 30,
+};
+
 // Complete, exact 80-product catalog matching TIRO MART requirements.
-export const PRODUCTS = [
+const RAW_PRODUCTS = [
   // VEGETABLES (6 racks, 20 products)
   { name: 'Potato', category: 'Vegetables', rack: 'V1', side: 'A', row: 1, shapeType: 'produce_oval', c1: '#c2965c', c2: '#946b3d', mirrored: true, price: 35 },
   { name: 'Onion', category: 'Vegetables', rack: 'V1', side: 'A', row: 2, shapeType: 'produce_bulb', c1: '#b84775', c2: '#db9ead', mirrored: true, price: 42 },
@@ -131,6 +196,14 @@ export const PRODUCTS = [
   { name: 'Ghee', category: 'Kitchen groceries', rack: 'K2', side: 'B', row: 1, shapeType: 'kitchen_ghee_tin', c1: '#f5cc3d', c2: '#c7751a', mirrored: false, price: 295 },
 ];
 
+export const PRODUCTS = RAW_PRODUCTS.map((p) => ({
+  ...p,
+  wholesaleCost: Math.max(8, Math.round(p.price * 0.55)),
+  unlockLevel: PRODUCT_UNLOCK_LEVEL[p.name] || 1,
+}));
+
+const PRODUCT_BY_NAME = new Map(PRODUCTS.map((p) => [p.name, p]));
+
 const RACK_ROWS = {};
 for (const rid of RACK_ORDER) {
   RACK_ROWS[rid] = { A: { 1: [], 2: [], 3: [], 4: [] }, B: { 1: [], 2: [], 3: [], 4: [] } };
@@ -160,6 +233,18 @@ export function getProductsByRack(rackId) {
   return PRODUCTS.filter((p) => p.rack === rackId);
 }
 
+export function getProductByName(name) {
+  return PRODUCT_BY_NAME.get(name) || null;
+}
+
+export function getProductsForLevel(level) {
+  return PRODUCTS.filter((p) => p.unlockLevel === level);
+}
+
+export function getProductsUnlockedUpTo(level) {
+  return PRODUCTS.filter((p) => p.unlockLevel <= level);
+}
+
 export function getTotalShelfRows() {
   let count = 0;
   for (const rid of RACK_ORDER) {
@@ -170,16 +255,19 @@ export function getTotalShelfRows() {
   return count;
 }
 
-export function sampleShoppingList(minCount = 2, maxCount = 3) {
-  const target = minCount + Math.floor(Math.random() * (maxCount - minCount + 1));
+export function sampleShoppingList(minCount = 2, maxCount = 3, allowedProducts = null) {
+  const pool = Array.isArray(allowedProducts) && allowedProducts.length > 0 ? allowedProducts : PRODUCTS;
+  const maxAllowed = Math.min(maxCount, pool.length);
+  const minAllowed = Math.min(minCount, maxAllowed);
+  const target = minAllowed + Math.floor(Math.random() * (maxAllowed - minAllowed + 1));
   const chosen = [];
-  const usedRacks = new Set();
+  const usedNames = new Set();
   let guard = 0;
   while (chosen.length < target && guard < 120) {
     guard++;
-    const p = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
-    if (usedRacks.has(p.rack)) continue;
-    usedRacks.add(p.rack);
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    if (usedNames.has(p.name)) continue;
+    usedNames.add(p.name);
     const chosenSide = p.mirrored ? (Math.random() < 0.5 ? 'A' : 'B') : p.side;
     chosen.push({ ...p, targetSide: chosenSide });
   }

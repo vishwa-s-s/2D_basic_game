@@ -55,8 +55,12 @@ const server = http.createServer((req, res) => {
     res.end();
     return;
   }
-  if (reqUrl.pathname === '/download/TIRO-MART-3D-v1.0.0.apk') {
-    const apkPath = path.join(__dirname, 'release', 'TIRO-MART-3D-v1.0.0.apk');
+  if (
+    reqUrl.pathname === '/download/TIRO-MART-3D-v2.0.0.apk' ||
+    reqUrl.pathname === '/download/TIRO-MART-3D.apk' ||
+    reqUrl.pathname === '/download/TIRO-MART-3D-v1.0.0.apk'
+  ) {
+    const apkPath = path.join(__dirname, 'release', 'TIRO-MART-3D-v2.0.0.apk');
     fs.stat(apkPath, (err, stat) => {
       if (err || !stat.isFile()) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -65,7 +69,7 @@ const server = http.createServer((req, res) => {
       }
       res.writeHead(200, {
         'Content-Type': 'application/vnd.android.package-archive',
-        'Content-Disposition': 'attachment; filename="TIRO-MART-3D-v1.0.0.apk"',
+        'Content-Disposition': 'attachment; filename="TIRO-MART-3D-v2.0.0.apk"',
         'Content-Length': stat.size,
       });
       fs.createReadStream(apkPath).pipe(res);
